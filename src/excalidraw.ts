@@ -6,8 +6,31 @@ type Fragment = { kind: 'group' | 'area' | 'frame' | 'clippedframe'; id: string 
 
 type Rect = { topX: number; topY: number; width: number; height: number };
 
-function getEa(): any | null {
-  return (window as any).ExcalidrawAutomate ?? null;
+interface ExcalidrawElement {
+  id: string;
+  type: string;
+  name?: string | null;
+  groupIds?: readonly string[];
+  frameId?: string | null;
+}
+
+interface ExcalidrawAutomate {
+  isExcalidrawFile(file: TFile): boolean;
+  getSceneFromFile(file: TFile): Promise<{ elements?: ExcalidrawElement[] } | null>;
+  getBoundingBox(elements: ExcalidrawElement[]): Rect;
+  reset(): void;
+  copyViewElementsToEAforEditing(elements: ExcalidrawElement[]): void;
+  createPNG(templatePath?: string, scale?: number): Promise<Blob>;
+}
+
+declare global {
+  interface Window {
+    ExcalidrawAutomate?: ExcalidrawAutomate;
+  }
+}
+
+function getEa(): ExcalidrawAutomate | null {
+  return window.ExcalidrawAutomate ?? null;
 }
 
 export function isExcalidrawFile(file: TFile): boolean {
@@ -36,7 +59,11 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
 // Returns the scene elements to render for the given fragment, or null if the fragment
 // target cannot be resolved. Area filtering is bbox-overlap — it may overshoot for
 // shapes crossing the boundary, but avoids empty renders.
-function filterElements(elements: any[], fragment: Fragment, ea: any): any[] | null {
+function filterElements(
+  elements: ExcalidrawElement[],
+  fragment: Fragment,
+  ea: ExcalidrawAutomate
+): ExcalidrawElement[] | null {
   const target =
     elements.find((e) => e.id === fragment.id) ??
     ((fragment.kind === 'frame' || fragment.kind === 'clippedframe')
@@ -46,10 +73,10 @@ function filterElements(elements: any[], fragment: Fragment, ea: any): any[] | n
 
   switch (fragment.kind) {
     case 'group': {
-      const groups: string[] = target.groupIds ?? [];
+      const groups = target.groupIds ?? [];
       if (!groups.length) return [target];
       const groupSet = new Set(groups);
-      return elements.filter((e) => (e.groupIds ?? []).some((g: string) => groupSet.has(g)));
+      return elements.filter((e) => (e.groupIds ?? []).some((g) => groupSet.has(g)));
     }
     case 'frame':
     case 'clippedframe':
@@ -84,7 +111,7 @@ export async function renderExcalidrawPng(
     if (filtered && filtered.length) {
       ea.reset();
       ea.copyViewElementsToEAforEditing(filtered);
-      const blob: Blob = await ea.createPNG(undefined, SCALE);
+      const blob = await ea.createPNG(undefined, SCALE);
       const safeId = fragment.id.replace(/[^a-zA-Z0-9_-]/g, '');
       return { blob, fragmentSuffix: `_${fragment.kind}_${safeId}` };
     }
@@ -93,6 +120,6 @@ export async function renderExcalidrawPng(
     );
   }
 
-  const blob: Blob = await ea.createPNG(file.path, SCALE);
+  const blob = await ea.createPNG(file.path, SCALE);
   return { blob, fragmentSuffix: '' };
 }

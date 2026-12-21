@@ -1,0 +1,109 @@
+.markdown-rendered table.row-toggle-table .row-toggle-trigger {
+  position: relative;
+  padding-left: 1.2em !important;
+}
+
+/* Reading view can override table cell padding; enforce spacing there only. */
+.markdown-reading-view .markdown-rendered table.row-toggle-table .row-toggle-trigger {
+  padding-left: 1.2em !important;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table .row-toggle-trigger {
+  position: relative;
+  padding-left: 1.2em;
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-button {
+  all: unset;
+  position: absolute;
+  top: 50%;
+  left: 0.35em;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-text {
+  display: block;
+  padding-left: 0 !important;
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-text:empty::before {
+  content: "\00a0";
+}
+
+.markdown-rendered table.row-toggle-table td:empty::before {
+  content: "\00a0";
+}
+
+.markdown-reading-view .markdown-rendered table.row-toggle-table .row-toggle-text {
+  padding-left: 0 !important;
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-button::before {
+  content: ">";
+}
+
+.markdown-rendered table.row-toggle-table:not(.is-collapsed) .row-toggle-button::before {
+  content: "v";
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-button:focus-visible {
+  outline: 1px solid var(--text-accent, currentColor);
+  border-radius: var(--radius-s, 4px);
+  outline-offset: 2px;
+}
+
+.markdown-rendered table.row-toggle-table.is-collapsed tbody tr {
+  display: none;
+}
+
+.markdown-rendered table.row-toggle-table th,
+.markdown-rendered table.row-toggle-table td,
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table th,
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table td {
+  overflow-wrap: anywhere;
+}
+
+.markdown-rendered .table-wrapper:has(table.row-toggle-table),
+.markdown-source-view.mod-cm6 .cm-table-widget:has(table.row-toggle-table) {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table th .cm-line {
+  padding-left: 0 !important;
+}
+
+/* Live Preview indicator: pseudo-element on the header cell (no injected DOM).
+   Avoids mutating the CM6 table-widget DOM, which corrupts cursor pos↔coord mapping. */
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table > thead > tr > th.row-toggle-trigger::before {
+  content: "v";
+  position: absolute;
+  left: 0.35em;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  line-height: 1;
+  font-size: 0.95em;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget table.row-toggle-table.is-collapsed > thead > tr > th.row-toggle-trigger::before {
+  content: ">";
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-trigger.row-toggle-reading {
+  padding-left: 1.2em !important;
+}
+
+.markdown-rendered table.row-toggle-table .row-toggle-reading > .row-toggle-text {
+  display: block !important;
+  padding-left: 0 !important;
+  margin-left: var(--row-toggle-text-offset, 0) !important;
+}

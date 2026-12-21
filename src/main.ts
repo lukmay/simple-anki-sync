@@ -12,7 +12,7 @@ const NOTE_ID_COMMENT_GLOBAL = /<!--ANKI_NOTE_ID:(\d+)-->/g;
 const MEDIA_EMBED = /!\[\[([^|\]\n]+)(?:\|(\d+))?\]\]/g;
 const AUDIO_EXTENSIONS = new Set(['flac', 'm4a', 'mp3', 'ogg', 'wav', 'webm', '3gp']);
 const BLOCK_LATEX = /\$\$([\s\S]*?)\$\$/g;
-const INLINE_LATEX = /(?<![\$\\])\$([^$]+?)(?<!\\)\$/g;
+const INLINE_LATEX = /(?<![$\\])\$([^$]+?)(?<!\\)\$/g;
 
 const EMPTY_ANKI_BLOCK = `|     |\n| --- |\n|     |`;
 
@@ -22,14 +22,28 @@ export default class SimpleAnkiSyncPlugin extends Plugin {
   private tableToggle!: TableToggleManager;
 
   async onload() {
-    console.log('Loading Simple Anki Sync Plugin');
     this.anki = new AnkiService();
 
     await this.loadSettings();
 
     this.tableToggle = new TableToggleManager(this.settings);
     this.tableToggle.registerMarkdownPostProcessor(this);
-    this.tableToggle.onLoad();
+    this.tableToggle.attachDocument(this.app.workspace.containerEl.doc);
+    this.app.workspace.onLayoutReady(() => {
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        this.tableToggle.attachDocument(leaf.view.containerEl.doc);
+      });
+    });
+    this.registerEvent(
+      this.app.workspace.on('window-open', (_workspaceWindow, win) => {
+        this.tableToggle.attachDocument(win.document);
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on('window-close', (_workspaceWindow, win) => {
+        this.tableToggle.detachDocument(win.document);
+      })
+    );
 
     this.addSettingTab(new SimpleAnkiSyncSettingTab(this.app, this));
 
@@ -39,7 +53,7 @@ export default class SimpleAnkiSyncPlugin extends Plugin {
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (view?.file) {
-          if (!checking) this.syncFile(view.file);
+          if (!checking) void this.syncFile(view.file);
           return true;
         }
         return false;
@@ -60,7 +74,7 @@ export default class SimpleAnkiSyncPlugin extends Plugin {
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (view?.file) {
-          if (!checking) this.unSyncFile(view.file);
+          if (!checking) void this.unSyncFile(view.file);
           return true;
         }
         return false;
@@ -152,12 +166,12 @@ export default class SimpleAnkiSyncPlugin extends Plugin {
   }
 
   onunload() {
-    console.log('Unloading Simple Anki Sync Plugin');
     this.tableToggle?.onUnload();
   }
 
   private async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const data = (await this.loadData()) as Partial<SimpleAnkiSyncSettings> | null;
+    this.settings = { ...DEFAULT_SETTINGS, ...data };
   }
 
   public async saveSettings(): Promise<void> {

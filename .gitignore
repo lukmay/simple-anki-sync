@@ -46,7 +46,6 @@ Thumbs.db
 /karma-coverage/
 
 # Optional: lockfiles if you prefer Yarn/PNPM
-package-lock.json
 yarn.lock
 pnpm-lock.yaml
 

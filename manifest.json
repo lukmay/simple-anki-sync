@@ -1,9 +1,9 @@
 {
   "id": "simple-anki-sync",
   "name": "Simple Anki Sync",
-  "version": "1.7.1",
-  "minAppVersion": "0.15.0",
-  "description": "The simplest way of syncing simple Flashchards with Anki.",
+  "version": "1.8.0",
+  "minAppVersion": "1.13.0",
+  "description": "The simplest way of syncing simple flashcards with Anki.",
   "author": "Lukas Mayr",
   "authorUrl": "https://lukas-mayr.com",
   "isDesktopOnly": true

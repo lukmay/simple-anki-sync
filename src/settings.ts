@@ -1,4 +1,4 @@
-﻿import { AbstractInputSuggest, App, Plugin, PluginSettingTab, Setting } from 'obsidian';
+﻿import { AbstractInputSuggest, App, Plugin, PluginSettingTab, SettingDefinitionItem } from 'obsidian';
 import { AnkiService } from './anki-service';
 
 export interface SimpleAnkiSyncSettings {
@@ -54,52 +54,44 @@ export class SimpleAnkiSyncSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    containerEl.createEl('h2', { text: 'Simple Anki Sync' });
-
-    new Setting(containerEl)
-      .setName('Default note type')
-      .setDesc('Note type used for newly created cards. Only types with "Front" and "Back" fields are supported. Existing cards keep their original note type. Connect Anki to get autocomplete suggestions.')
-      .addText(text => {
-        text
-          .setPlaceholder('Basic')
-          .setValue(this.plugin.settings.defaultModel)
-          .onChange(async (value) => {
-            this.plugin.settings.defaultModel = value.trim() || 'Basic';
-            await this.plugin.saveSettings();
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        name: 'Default note type',
+        desc: 'Note type used for newly created cards. Only types with "Front" and "Back" fields are supported. Existing cards keep their original note type. Connect Anki to get autocomplete suggestions.',
+        render: (setting) => {
+          setting.addText((text) => {
+            text
+              .setPlaceholder('Basic')
+              .setValue(this.plugin.settings.defaultModel)
+              .onChange(async (value) => {
+                this.plugin.settings.defaultModel = value.trim() || 'Basic';
+                await this.plugin.saveSettings();
+              });
+            new ModelNameSuggest(this.app, text.inputEl, this.plugin.anki);
           });
-        new ModelNameSuggest(this.app, text.inputEl, this.plugin.anki);
-      });
+        },
+      },
+      {
+        name: 'Enable answer table toggles',
+        desc: 'Allow collapsing/expanding single-column Anki tables in preview and source view.',
+        control: { type: 'toggle', key: 'enableAnswerToggle' },
+      },
+      {
+        name: 'Collapse tables by default',
+        desc: 'When enabled, newly rendered single-column Anki tables start collapsed.',
+        control: {
+          type: 'toggle',
+          key: 'defaultCollapsed',
+          disabled: () => !this.plugin.settings.enableAnswerToggle,
+        },
+      },
+    ];
+  }
 
-    new Setting(containerEl)
-      .setName('Enable answer table toggles')
-      .setDesc('Allow collapsing/expanding single-column Anki tables in preview and source view.')
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.enableAnswerToggle)
-          .onChange(async (value) => {
-            this.plugin.settings.enableAnswerToggle = value;
-            await this.plugin.saveSettings();
-            this.plugin.applyRowToggleSettings();
-            this.display();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName('Collapse tables by default')
-      .setDesc('When enabled, newly rendered single-column Anki tables start collapsed.')
-      .addToggle((toggle) => {
-        toggle
-          .setValue(this.plugin.settings.defaultCollapsed)
-          .setDisabled(!this.plugin.settings.enableAnswerToggle)
-          .onChange(async (value) => {
-            this.plugin.settings.defaultCollapsed = value;
-            await this.plugin.saveSettings();
-            this.plugin.applyRowToggleSettings();
-          });
-      });
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    await super.setControlValue(key, value);
+    this.plugin.applyRowToggleSettings();
+    this.refreshDomState();
   }
 }

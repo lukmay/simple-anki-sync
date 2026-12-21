@@ -1,117 +1,20 @@
 ﻿import { Plugin } from 'obsidian';
 import { SimpleAnkiSyncSettings } from './settings';
 
-const STYLE_ID = 'single-column-toggle-table-style';
 const DATA_APPLIED = 'rowToggleApplied';
 const CLASS_TABLE = 'row-toggle-table';
 const CLASS_COLLAPSED = 'is-collapsed';
 const CLASS_TRIGGER = 'row-toggle-trigger';
+const CLASS_READING = 'row-toggle-reading';
 const CLASS_BUTTON = 'row-toggle-button';
 const CLASS_TEXT = 'row-toggle-text';
+const TEXT_OFFSET_VAR = '--row-toggle-text-offset';
 const MARKDOWN_VIEW_SELECTOR = '.markdown-preview-view, .markdown-source-view.mod-cm6';
 const TOGGLE_LABEL = 'Toggle answer row';
 
-const STYLES = `
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_TRIGGER} {
-  position: relative;
-  padding-left: 1.2em !important;
-}
+const isElement = (node: Node): node is Element => node.nodeType === Node.ELEMENT_NODE;
 
-/* Reading view can override table cell padding; enforce spacing there only. */
-.markdown-reading-view .markdown-rendered table.${CLASS_TABLE} .${CLASS_TRIGGER} {
-  padding-left: 1.2em !important;
-}
-
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE} .${CLASS_TRIGGER} {
-  position: relative;
-  padding-left: 1.2em;
-}
-
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_BUTTON} {
-  all: unset;
-  position: absolute;
-  top: 50%;
-  left: 0.35em;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.1em;
-  height: 1.1em;
-  line-height: 1;
-  cursor: pointer;
-  z-index: 1;
-}
-
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_TEXT} {
-  display: block;
-  padding-left: 0 !important;
-}
-
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_TEXT}:empty::before {
-  content: "\\00a0";
-}
-
-.markdown-rendered table.${CLASS_TABLE} td:empty::before {
-  content: "\\00a0";
-}
-
-.markdown-reading-view .markdown-rendered table.${CLASS_TABLE} .${CLASS_TEXT} {
-  padding-left: 0 !important;
-}
-
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_BUTTON}::before {
-  content: ">";
-}
-
-.markdown-rendered table.${CLASS_TABLE}:not(.${CLASS_COLLAPSED}) .${CLASS_BUTTON}::before {
-  content: "v";
-}
-
-.markdown-rendered table.${CLASS_TABLE} .${CLASS_BUTTON}:focus-visible {
-  outline: 1px solid var(--text-accent, currentColor);
-  border-radius: var(--radius-s, 4px);
-  outline-offset: 2px;
-}
-
-.markdown-rendered table.${CLASS_TABLE}.${CLASS_COLLAPSED} tbody tr {
-  display: none;
-}
-
-.markdown-rendered table.${CLASS_TABLE} th,
-.markdown-rendered table.${CLASS_TABLE} td,
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE} th,
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE} td {
-  overflow-wrap: anywhere;
-}
-
-.markdown-rendered .table-wrapper:has(table.${CLASS_TABLE}),
-.markdown-source-view.mod-cm6 .cm-table-widget:has(table.${CLASS_TABLE}) {
-  overflow-x: hidden;
-  overflow-x: clip;
-}
-
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE} th .cm-line {
-  padding-left: 0 !important;
-}
-
-/* Live Preview indicator: pseudo-element on the header cell (no injected DOM).
-   Avoids mutating the CM6 table-widget DOM, which corrupts cursor pos↔coord mapping. */
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE} > thead > tr > th.${CLASS_TRIGGER}::before {
-  content: "v";
-  position: absolute;
-  left: 0.35em;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  line-height: 1;
-  font-size: 0.95em;
-}
-
-.markdown-source-view.mod-cm6 .cm-table-widget table.${CLASS_TABLE}.${CLASS_COLLAPSED} > thead > tr > th.${CLASS_TRIGGER}::before {
-  content: ">";
-}
-`;
+const isTable = (element: Element): element is HTMLTableElement => element.tagName === 'TABLE';
 
 const stopEvent = (event: Event) => {
   event.preventDefault();
@@ -120,7 +23,7 @@ const stopEvent = (event: Event) => {
 
 export class TableToggleManager {
   private settings: SimpleAnkiSyncSettings;
-  private observer: MutationObserver | null = null;
+  private readonly observers = new Map<Document, MutationObserver>();
 
   constructor(settings: SimpleAnkiSyncSettings) {
     this.settings = settings;
@@ -134,62 +37,12 @@ export class TableToggleManager {
     plugin.registerMarkdownPostProcessor((el) => this.decorateTables(el));
   }
 
-  onLoad(): void {
-    this.startDomObserver();
-    this.applySettings();
-  }
-
-  onUnload(): void {
-    if (this.observer) {
-      this.observer.disconnect();
-      this.observer = null;
-    }
-    this.removeToggleDecorations(document.body);
-    this.removeStyles();
-  }
-
-  applySettings(): void {
-    if (!document.body) return;
-
-    if (this.settings.enableAnswerToggle) {
-      this.injectStyles();
-      this.decorateTables(document.body);
-      this.setAllTablesCollapsed(this.settings.defaultCollapsed, document.body);
-    } else {
-      this.removeToggleDecorations(document.body);
-      this.removeStyles();
-    }
-  }
-
-  setTablesCollapsedInScope(container: HTMLElement, collapsed: boolean): void {
-    this.decorateTables(container);
-    this.setAllTablesCollapsed(collapsed, container);
-  }
-
-  private injectStyles(): void {
-    if (document.getElementById(STYLE_ID)) {
+  attachDocument(doc: Document): void {
+    if (!doc.body || this.observers.has(doc)) {
       return;
     }
 
-    const styleElement = document.createElement('style');
-    styleElement.id = STYLE_ID;
-    styleElement.textContent = STYLES;
-    document.head.appendChild(styleElement);
-  }
-
-  private removeStyles(): void {
-    const styleElement = document.getElementById(STYLE_ID);
-    if (styleElement) {
-      styleElement.remove();
-    }
-  }
-
-  private startDomObserver(): void {
-    if (!document.body || this.observer) {
-      return;
-    }
-
-    this.observer = new MutationObserver((mutations) => {
+    const observer = new MutationObserver((mutations) => {
       if (!this.settings.enableAnswerToggle) {
         return;
       }
@@ -201,10 +54,49 @@ export class TableToggleManager {
       }
     });
 
-    this.observer.observe(document.body, {
+    observer.observe(doc.body, {
       childList: true,
       subtree: true,
     });
+    this.observers.set(doc, observer);
+    this.applySettingsIn(doc.body);
+  }
+
+  detachDocument(doc: Document): void {
+    const observer = this.observers.get(doc);
+    if (!observer) {
+      return;
+    }
+
+    observer.disconnect();
+    this.observers.delete(doc);
+    this.removeToggleDecorations(doc.body);
+  }
+
+  onUnload(): void {
+    for (const doc of Array.from(this.observers.keys())) {
+      this.detachDocument(doc);
+    }
+  }
+
+  applySettings(): void {
+    for (const doc of this.observers.keys()) {
+      this.applySettingsIn(doc.body);
+    }
+  }
+
+  setTablesCollapsedInScope(container: HTMLElement, collapsed: boolean): void {
+    this.decorateTables(container);
+    this.setAllTablesCollapsed(collapsed, container);
+  }
+
+  private applySettingsIn(root: HTMLElement): void {
+    if (this.settings.enableAnswerToggle) {
+      this.decorateTables(root);
+      this.setAllTablesCollapsed(this.settings.defaultCollapsed, root);
+    } else {
+      this.removeToggleDecorations(root);
+    }
   }
 
   private decorateTables(container: Node): void {
@@ -212,18 +104,16 @@ export class TableToggleManager {
       return;
     }
 
-    if (!(container instanceof HTMLElement)) {
+    if (!isElement(container)) {
       return;
     }
 
-    const tables = container instanceof HTMLTableElement
+    const tables = isTable(container)
       ? [container]
       : Array.from(container.querySelectorAll('table'));
 
     for (const table of tables) {
-      if (table instanceof HTMLTableElement) {
-        this.decorateTable(table);
-      }
+      this.decorateTable(table);
     }
   }
 
@@ -262,14 +152,10 @@ export class TableToggleManager {
     table: HTMLTableElement,
     headerCell: HTMLTableCellElement
   ): void {
-    headerCell.style.setProperty('padding-left', '1.2em', 'important');
+    headerCell.addClass(CLASS_READING);
 
     const textWrapper = this.wrapHeaderText(headerCell);
-    textWrapper.style.setProperty('padding-left', '0', 'important');
-    textWrapper.style.setProperty('margin-left', '0', 'important');
-    textWrapper.style.setProperty('display', 'block', 'important');
-    const toggleButton = this.createToggleButton();
-    headerCell.insertBefore(toggleButton, textWrapper);
+    const toggleButton = this.createToggleButton(headerCell);
     this.ensureToggleSpacing(headerCell, textWrapper, toggleButton);
 
     const toggle = () => {
@@ -320,39 +206,36 @@ export class TableToggleManager {
 
 
   private wrapHeaderText(cell: HTMLTableCellElement): HTMLSpanElement {
-    const existing = cell.querySelector(`:scope > .${CLASS_TEXT}`);
-    if (existing instanceof HTMLSpanElement) {
+    const existing = cell.querySelector<HTMLSpanElement>(`:scope > span.${CLASS_TEXT}`);
+    if (existing) {
       return existing;
     }
 
-    const wrapper = document.createElement('span');
-    wrapper.className = CLASS_TEXT;
-    while (cell.firstChild) {
-      wrapper.appendChild(cell.firstChild);
-    }
-    cell.appendChild(wrapper);
+    const children = Array.from(cell.childNodes);
+    const wrapper = cell.createSpan({ cls: CLASS_TEXT });
+    wrapper.append(...children);
     return wrapper;
   }
 
   private unwrapHeaderText(cell: HTMLTableCellElement): void {
     const wrapper = cell.querySelector(`:scope > .${CLASS_TEXT}`);
-    if (!(wrapper instanceof HTMLSpanElement)) {
+    if (!wrapper) {
       return;
     }
 
-    while (wrapper.firstChild) {
-      cell.insertBefore(wrapper.firstChild, wrapper);
-    }
-    wrapper.remove();
+    wrapper.replaceWith(...Array.from(wrapper.childNodes));
   }
 
-  private createToggleButton(): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = CLASS_BUTTON;
-    button.setAttribute('aria-label', TOGGLE_LABEL);
-    button.setAttribute('aria-expanded', 'false');
-    return button;
+  private createToggleButton(headerCell: HTMLTableCellElement): HTMLButtonElement {
+    return headerCell.createEl('button', {
+      type: 'button',
+      cls: CLASS_BUTTON,
+      prepend: true,
+      attr: {
+        'aria-label': TOGGLE_LABEL,
+        'aria-expanded': 'false',
+      },
+    });
   }
 
   private ensureToggleSpacing(
@@ -384,40 +267,36 @@ export class TableToggleManager {
       const currentMargin = Number.parseFloat(getComputedStyle(textWrapper).marginLeft || '0');
       const delta = desiredLeft - currentLeft;
       const nextMargin = currentMargin + delta;
-      textWrapper.style.setProperty('margin-left', `${nextMargin}px`, 'important');
+      textWrapper.setCssProps({ [TEXT_OFFSET_VAR]: `${nextMargin}px` });
     };
 
-    requestAnimationFrame(applySpacing);
+    window.requestAnimationFrame(applySpacing);
   }
 
   private setTableCollapsed(table: HTMLTableElement, collapsed: boolean): void {
     table.classList.toggle(CLASS_COLLAPSED, collapsed);
-    const button = table.querySelector(`.${CLASS_BUTTON}`) as HTMLButtonElement | null;
+    const button = table.querySelector(`.${CLASS_BUTTON}`);
     if (button) {
       button.setAttribute('aria-expanded', String(!collapsed));
     }
   }
 
   private setAllTablesCollapsed(collapsed: boolean, container: HTMLElement): void {
-    const tables = Array.from(container.querySelectorAll(`table.${CLASS_TABLE}`)) as HTMLTableElement[];
+    const tables = Array.from(container.querySelectorAll<HTMLTableElement>(`table.${CLASS_TABLE}`));
     for (const table of tables) {
       this.setTableCollapsed(table, collapsed);
     }
   }
 
-  private removeToggleDecorations(container: HTMLElement | null): void {
-    if (!container) {
-      return;
-    }
-
-    const tables = Array.from(container.querySelectorAll(`table.${CLASS_TABLE}`)) as HTMLTableElement[];
+  private removeToggleDecorations(container: HTMLElement): void {
+    const tables = Array.from(container.querySelectorAll<HTMLTableElement>(`table.${CLASS_TABLE}`));
     for (const table of tables) {
       table.classList.remove(CLASS_TABLE, CLASS_COLLAPSED);
       delete table.dataset[DATA_APPLIED];
 
       const headerCell = table.tHead?.rows?.[0]?.cells?.[0];
       if (headerCell) {
-        headerCell.classList.remove(CLASS_TRIGGER);
+        headerCell.classList.remove(CLASS_TRIGGER, CLASS_READING);
         const button = headerCell.querySelector(`.${CLASS_BUTTON}`);
         if (button) {
           button.remove();
