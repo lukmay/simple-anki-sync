@@ -8,6 +8,8 @@ const CLASS_TRIGGER = 'row-toggle-trigger';
 const CLASS_READING = 'row-toggle-reading';
 const CLASS_BUTTON = 'row-toggle-button';
 const CLASS_TEXT = 'row-toggle-text';
+const CLASS_WRAPPER = 'row-toggle-wrapper';
+const WRAPPER_SELECTORS = ['.table-wrapper', '.cm-table-widget'];
 const TEXT_OFFSET_VAR = '--row-toggle-text-offset';
 const MARKDOWN_VIEW_SELECTOR = '.markdown-preview-view, .markdown-source-view.mod-cm6';
 const TOGGLE_LABEL = 'Toggle answer row';
@@ -122,7 +124,12 @@ export class TableToggleManager {
       return;
     }
 
-    if (!this.isInsideMarkdownView(table) || !this.isTargetTable(table)) {
+    if (!this.isInsideMarkdownView(table)) {
+      return;
+    }
+
+    if (!this.isTargetTable(table)) {
+      this.setWrapperClass(table, false);
       return;
     }
 
@@ -134,6 +141,7 @@ export class TableToggleManager {
     table.dataset[DATA_APPLIED] = 'true';
     table.classList.add(CLASS_TABLE);
     headerCell.classList.add(CLASS_TRIGGER);
+    this.setWrapperClass(table, true);
 
     if (this.isInLivePreview(table)) {
       this.attachLivePreviewToggle(table, headerCell);
@@ -293,6 +301,7 @@ export class TableToggleManager {
     for (const table of tables) {
       table.classList.remove(CLASS_TABLE, CLASS_COLLAPSED);
       delete table.dataset[DATA_APPLIED];
+      this.setWrapperClass(table, false);
 
       const headerCell = table.tHead?.rows?.[0]?.cells?.[0];
       if (headerCell) {
@@ -303,6 +312,12 @@ export class TableToggleManager {
         }
         this.unwrapHeaderText(headerCell);
       }
+    }
+  }
+
+  private setWrapperClass(table: HTMLTableElement, enabled: boolean): void {
+    for (const selector of WRAPPER_SELECTORS) {
+      table.closest(selector)?.toggleClass(CLASS_WRAPPER, enabled);
     }
   }
 
